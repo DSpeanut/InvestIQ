@@ -1,7 +1,12 @@
 # investIQ
 
 SEC filings and market data, an analyst agent and a dashboard. Python package: `investiq`. How and why it was built, decision by decision: [dev_log.md](dev_log.md).
-Stock Analyst agent
+
+## What it does
+
+A research workbench for a 100-company watchlist. It ingests SEC filings (10-K, 10-Q, 8-K) and Yahoo Finance market data into DuckDB, shows them in a dark React dashboard, and lets you ask questions in a chat panel backed by a skill-based LangGraph agent.
+
+Numbers are never left to the model: figures come from XBRL facts and fixed queries, arithmetic goes through a calculator tool, and a guardrail checks every figure and citation in an answer against the stored tool results before it is shown. Prompts and skills are versioned in MLflow, and every question is traced.
 
 ![investIQ dashboard with the analyst chat panel on the right](docs/images/dashboard-with-chat.jpg)
 
@@ -24,8 +29,8 @@ so it shows the layout and the data flow rather than answer quality.*
 Frontend (React + Vite + Tailwind + ECharts, dark theme) lives in `frontend/`. After changing it: `cd frontend && npm install && npm run build`.
 For live editing run the API as above, then `cd frontend && npm run dev` and open http://localhost:5173 (it proxies `/api`).
 
-Both UIs read DuckDB read-only and listen on this machine only. The chat panel calls
-`dashboard/agent.py::answer` (through `POST /api/chat`); replace its body to connect the analyst agent.
+The API reads DuckDB read-only and listens on this machine only. The chat panel talks to `investiq.agent` through `POST /api/chat`
+(and `/api/chat/stream` for live progress). The first Streamlit page was retired in favour of this one.
 
 ## Layout
 
@@ -33,7 +38,9 @@ Both UIs read DuckDB read-only and listen on this machine only. The chat panel c
 src/investiq/
   core/      config, constants, storage (DuckDB, LanceDB, schemas); imports nothing from the other layers
   etl/       the only writer: sec/ (EDGAR download, parse, chunk), embed/ (embeddings, index), market/ (Yahoo provider)
-  agent/     the analyst: service.answer(ticker, question, history) is its one public function (tools, prompts, memory go here)
+  agent/     the analyst (LangGraph): graph.py, nodes/ (router, react, fixed flow, synthesize, guardrail), skills/ (one SKILL.md each),
+             tools/ (sql_metrics, market, peers, calc), guardrails/, prompts/ (router, synthesize, guardrail, compress, MLflow sync),
+             memory.py, sessions.py, runner.py (background runs, streaming, stop), tracing.py, service.py (entry point)
   api/       FastAPI backend: main.py (routes) and services/ (read-only queries, quick read, formatting)
 frontend/    React app, talks to the API only
 tests/       mirrors src/
