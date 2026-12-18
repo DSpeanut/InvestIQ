@@ -69,3 +69,20 @@ Commit hashes are on `feature/data_ingestion`.
 - Parser table fix: tables with `colspan` are rebuilt from their grid so stacked headers line up with their numbers;
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
+
+## 2026-12-18: Market data layer, last 30 days ingested (branch feature/market_data)
+
+- **Why:** EDGAR has no prices, valuation, consensus or ownership. We mimic a Bloomberg / FactSet feed with Yahoo Finance
+  (yfinance 1.9.0) underneath. Yahoo's terms allow personal use only, so this is a stand-in: the `MarketDataProvider`
+  interface (`market/provider.py`) is the seam where a licensed vendor would plug in.
+- **16 tables** in `storage/market_schema.sql` plus `fetch_log` and `field_map` (Bloomberg / FactSet names to our columns; the mnemonics
+  are from memory, so check them on a terminal). Every table has `source` and `fetched_at`. Snapshot tables are keyed `(ticker, as_of)`,
+  so consensus, ratings and ratios build history from the first run: Yahoo serves only today's view.
+- **Code:** `market/yahoo.py` (provider), `market/ingest.py` (CLI: `python -m stockanalyst.market.ingest [tickers] --days 30`),
+  `storage/market_store.py` (upsert, column checks). A failing endpoint is logged and skipped; 12 failures in a row abort (rate limit).
+- **First run:** 100 tickers + 13 benchmarks (SPY, QQQ, 11 sector ETFs), 0 failed calls, about 3 minutes. 2,486 price bars (22 per ticker,
+  18 Nov to 18 Dec), 800 consensus rows, 1,000 holder rows, 999 news items, 520 analyst actions, 311 insider trades, 100 of each snapshot.
+- **Checked:** snapshot price is within 0.12% of the last bar; no P/E outliers beyond TSLA at 427; 8 tickers lack EV/EBITDA (banks).
+- **Known limits:** `shares_out` is one share class only (GOOGL, BRK-B, META, NKE, UPS, V), so use `market_cap`. 60 tickers had no dividend or split
+  in 30 days and 38 no insider trades (empty, not failed). Estimates and ratios are Yahoo's view, not audited. 52 tests pass.
+
