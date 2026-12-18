@@ -14,6 +14,7 @@ Status: plan, nothing built yet. Date: 2026-12-18. Package location: `src/invest
 | Guardrail | Rules live in `guardrail.md` (owner written). Numeric and citation checks also run as code. |
 | Models | Configured by the owner, per node, in settings. No keys in code. |
 | Prompt versioning | MLflow Prompt Registry. Source files stay in git. |
+| Tracing | MLflow Tracing from the first skeleton, so every run is inspectable (section 9a). |
 | Memory | Conversation memory and per-skill run logs in a thread. Compressed by size. Long-term user memory later. |
 
 ## 2. Main graph
@@ -168,8 +169,37 @@ Files kept in git and registered as versioned prompts by a sync command:
 
 - The runtime loads each prompt by alias (for example `production`) and falls back to the local file if MLflow is not reachable. The run records which source it used.
 - Each run records the version of every prompt it used.
-- MLflow tracing records each run and each node, which the evals read.
-- To check before building: the current MLflow prompt-registry API and its storage requirements (a SQLite backend is likely needed).
+- Tracing is described in section 9a.
+- To check before building: the current MLflow prompt-registry and tracing APIs and their storage requirements (a SQLite backend is likely needed).
+
+## 9a. Tracing (MLflow)
+
+One trace per question. Everything the agent does appears as spans under it, so a bad answer can be opened and followed step by step.
+
+```
+trace: chat turn (thread_id, ticker, question)
+  load_context
+  skill_router            prompt version, input, plan returned
+  plan_executor
+    stage 1
+      branch: company_snapshot    skill version, sub-question
+        tool spans                tool, arguments, result id, time
+        LLM spans                 model, tokens, latency
+      branch: general_qa          (parallel, its own spans)
+    stage 2 ...
+  synthesize              prompt version, evidence ids used
+  guardrail               rules version, numeric and citation results, retry count
+  compress_memory         only when it ran
+```
+
+- **Automatic capture:** `mlflow.langchain.autolog()` records LangGraph and LangChain calls (model calls, tool calls, tokens). Our own code (router, plan executor, skill loader, guardrail checks) gets explicit spans with `@mlflow.trace`.
+- **Attributes on every trace:** `thread_id`, ticker, data as-of date, selected skills and their modes, versions of every prompt used and where each came from (MLflow or local file), total tokens, estimated cost, outcome (passed, retried, fallback, cancelled).
+- **Sessions:** traces of one thread are grouped by `thread_id`, so a whole conversation can be replayed in order.
+- **Run id:** the id the API returns for a question is the trace id. Thumbs up or down from `POST /api/feedback` is attached to that trace as feedback, and guardrail results are attached as assessments.
+- **Evals:** later eval runs read these traces and score routing, numeric accuracy and citations.
+- **Never breaks an answer:** if the MLflow server is unreachable, tracing is skipped and the answer still returns. A warning is logged.
+- **Data stays local:** the tracking store is on this machine (SQLite and a local artifact folder, git-ignored). Traces hold prompts and tool results, so they are not shared. Tracing can be switched off in settings.
+- **Viewing:** `mlflow ui` for now. Showing a "view trace" link in the chat panel can come later.
 
 ## 10. Configuration
 
@@ -177,7 +207,7 @@ Files kept in git and registered as versioned prompts by a sync command:
 - model per node: router, skill nodes, synthesize, guardrail, compress
 - limits: max stages, skills per plan, react steps, retries, tool timeout, token and cost cap per question, concurrency cap
 - memory: verbatim turns, compress token threshold, compress turn threshold
-- MLflow tracking URI and prompt aliases
+- MLflow tracking URI, experiment name (`investiq-agent`), prompt aliases, tracing on or off
 
 Secrets in `.env` only (already git-ignored).
 
@@ -191,6 +221,7 @@ src/investiq/agent/
   state.py               AgentState, Plan, RunRecord, evidence reducer
   memory.py              thread memory, run logs, compression
   sessions.py            session store (SQLite checkpointer) and lifecycle
+  tracing.py             MLflow setup, autolog, span helpers, fail-open wrapper
   nodes/                 context, router, plan_executor, load_skill, react, fixed, synthesize, guardrail, compress
   skills/                company_snapshot/SKILL.md, general_qa/SKILL.md, loader.py
   tools/                 registry.py, sql_metrics.py, market.py, peers.py, calc.py
@@ -211,12 +242,12 @@ Out for now: long-term user memory, `filing_qa` and embeddings, evals set, feedb
 ## 13. Build order
 
 1. State, plan schema, skill loader, tool registry, fake LLM and tests.
-2. Graph skeleton: context, router, plan executor with parallel branches, synthesize, guardrail, with the fake LLM.
+2. Graph skeleton: context, router, plan executor with parallel branches, synthesize, guardrail, with the fake LLM. MLflow tracing is added here (`tracing.py`, spans, trace attributes), so every later step is already traced.
 3. `company_snapshot` (fixed) end to end on real data.
 4. `general_qa` (react) end to end.
 5. Memory and run logs, then compression.
 6. Sessions and the API routes, streaming.
-7. MLflow sync, prompt pinning and tracing.
+7. MLflow prompt sync and prompt-version pinning (tracing already in place from step 2); feedback attached to traces.
 8. Wire the chat panel in the frontend.
 9. Real models and keys (configured by the owner), then the first end-to-end run and review.
 
