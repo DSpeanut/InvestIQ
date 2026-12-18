@@ -25,17 +25,30 @@ def _resolve_uri(uri: str) -> str:
     return uri
 
 
-def setup_tracing(settings: MlflowSettings) -> bool:
-    global _enabled
-    _enabled = False
-    if not settings.tracing:
-        return False
+def configure(settings: MlflowSettings) -> bool:
+    """Point MLflow at the configured store and experiment (used by tracing and by the prompt registry). False if it cannot."""
     try:
         os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
         import mlflow
 
         mlflow.set_tracking_uri(_resolve_uri(settings.tracking_uri))
         mlflow.set_experiment(settings.experiment)
+        return True
+    except Exception as e:
+        log.warning("MLflow is not available: %s", e)
+        return False
+
+
+def setup_tracing(settings: MlflowSettings) -> bool:
+    global _enabled
+    _enabled = False
+    if not settings.tracing:
+        return False
+    try:
+        import mlflow
+
+        if not configure(settings):
+            return False
         mlflow.langchain.autolog()
         _enabled = True
     except Exception as e:  # tracing must never break an answer
@@ -87,7 +100,8 @@ def _annotate(result: dict, thread_id: str, ticker: str, extra: dict[str, str]) 
         tags = {
             "ticker": ticker, "skills": ",".join(skills), "outcome": str(report.get("outcome", "clarify" if plan and plan.clarify else "")),
             "retries": str(result.get("retries", 0)),
-            **{f"prompt.{k}": v for k, v in result.get("prompt_versions", {}).items()}, **extra,
+            **{f"prompt.{k}": v for k, v in result.get("prompt_versions", {}).items()},
+            **{f"skill.{r.skill}": r.skill_version for r in result.get("records", [])}, **extra,
         }
         mlflow.update_current_trace(tags=tags, session_id=thread_id)
     except Exception as e:

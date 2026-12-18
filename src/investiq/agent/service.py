@@ -15,6 +15,8 @@ from investiq.agent.graph import build_graph
 from investiq.agent.evidence import ResultStore
 from investiq.agent.llm import make_models
 from investiq.agent.memory import ThreadMemory, compress
+from investiq.agent.prompts.loader import FilePrompts
+from investiq.agent.prompts.registry import MlflowPrompts, resolve_skills
 from investiq.agent.skills.loader import load_skills
 from investiq.agent.tools.registry import default_registry
 
@@ -49,7 +51,10 @@ def get_runtime() -> Runtime:
         except ValueError as e:
             raise AgentNotReady(f"The analyst agent is not configured yet: {e}") from e
         tracing.setup_tracing(settings.mlflow)
-        _runtime = Runtime(settings, Deps(models=models, registry=registry, skills=skills, settings=settings))
+        prompts = FilePrompts()
+        if settings.mlflow.prompt_source == "mlflow" and tracing.configure(settings.mlflow):
+            prompts = MlflowPrompts(settings.mlflow, fallback=prompts)
+        _runtime = Runtime(settings, Deps(models=models, registry=registry, skills=skills, settings=settings, prompts=prompts))
     return _runtime
 
 
@@ -101,8 +106,8 @@ def run_turn(deps: Deps, ticker: str, question: str, history: list[dict], thread
     ticker = ticker.upper()
     as_of = data_as_of() if as_of is None else as_of
     store = ResultStore.load(memory.results) if memory else ResultStore()
-    turn_deps = Deps(models=deps.models, registry=deps.registry, skills=deps.skills, settings=deps.settings,
-                     store=store, prompts=deps.prompts)
+    turn_deps = Deps(models=deps.models, registry=deps.registry, skills=resolve_skills(deps.prompts, deps.skills, set(deps.registry.names())),
+                     settings=deps.settings, store=store, prompts=deps.prompts)
     inputs: dict = {"ticker": ticker, "question": question, "history": history, "as_of": as_of}
     if memory:
         inputs.update(history=memory.history(deps.settings.memory.verbatim_turns), summary=memory.summary_text(ticker, as_of),

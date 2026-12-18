@@ -31,6 +31,8 @@ class MlflowSettings(BaseModel):
     experiment: str = "investiq-agent"
     tracing: bool = True
     prompt_alias: str = "production"
+    prompt_source: str = "file"      # "file" (default) or "mlflow": where prompts and SKILL.md files are read from at run time
+    prompt_cache_s: int = 60
 
 
 class SessionSettings(BaseModel):

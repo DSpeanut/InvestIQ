@@ -41,5 +41,7 @@ agent:                          # see src/investiq/agent/agent_system_plan.md
     experiment: investiq-agent
     tracing: true
     prompt_alias: production
+    prompt_source: file           # change to "mlflow" after `python -m investiq.agent.prompts.sync`; the files stay the fallback
+    prompt_cache_s: 60
   sessions:
     retention_days: 30

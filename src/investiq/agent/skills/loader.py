@@ -20,7 +20,7 @@ class Skill(BaseModel):
     steps: list[Any] = Field(default_factory=list)   # fixed mode: "tool" | "write" | {"parallel": [tools]}
     max_steps: int = 6                               # react mode
     body: str = ""                                   # instructions and output template
-    version: str = ""                                # short hash of the file; MLflow carries the real version
+    version: str = ""                                # "file:<hash>" for the local file, "mlflow:<n>" for a registry version
 
     @model_validator(mode="after")
     def _check(self):
@@ -50,7 +50,7 @@ class Skill(BaseModel):
         return out
 
 
-def parse_skill(text: str, expected_name: str | None = None) -> Skill:
+def parse_skill(text: str, expected_name: str | None = None, version: str | None = None) -> Skill:
     if not text.startswith("---"):
         raise ValueError("SKILL.md must start with a --- header")
     _, header, body = text.split("---", 2)
@@ -58,7 +58,7 @@ def parse_skill(text: str, expected_name: str | None = None) -> Skill:
         meta = yaml.safe_load(header) or {}
     except yaml.YAMLError as e:   # most often an unquoted ":" inside the description
         raise ValueError(f"SKILL.md header is not valid YAML (quote any text containing a colon): {e}") from e
-    skill = Skill(**meta, body=body.strip(), version=hashlib.sha256(text.encode()).hexdigest()[:10])
+    skill = Skill(**meta, body=body.strip(), version=version or f"file:{hashlib.sha256(text.encode()).hexdigest()[:10]}")
     if expected_name and skill.name != expected_name:
         raise ValueError(f"skill name '{skill.name}' does not match its folder '{expected_name}'")
     return skill

@@ -70,6 +70,24 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 7: MLflow prompt registry, version pinning, feedback (branch feature/agent_mlflow_prompts)
+
+- `agent/prompts/registry.py`: `python -m investiq.agent.prompts.sync [--promote] [--dry-run]` registers each prompt file and each
+  SKILL.md as a versioned MLflow prompt (`router`, `synthesize`, `guardrail`, `compress`, `skill.<name>`) with tags (kind, mode, tools,
+  file, sha256) and a commit message. Files in git stay the source of truth.
+- Which version runs is decided by an alias (`agent.mlflow.prompt_alias`, default `production`). Sync only sets the alias the first time
+  a prompt is registered; a new version goes live only with `--promote`. To roll back, move the alias back in the MLflow UI.
+- Run time: `agent.mlflow.prompt_source` is `file` by default (nothing changes until you sync and switch it to `mlflow`).
+  With `mlflow`, every prompt and skill is read by alias (cached 60 s) and falls back to the local file if the server is down,
+  the alias is missing, or a registry SKILL.md does not parse or names an unknown tool.
+- Version pinning: every trace is tagged with the version of each prompt used (`prompt.router`, ...) and of each skill that ran
+  (`skill.general_qa` = `file:<hash>` or `mlflow:<n>`).
+- Feedback: `POST /api/feedback {trace_id, value: up|down, thread_id?, comment?}` saves locally (sessions DB) and attaches a
+  `user_rating` assessment to the trace. The guardrail outcome is attached as a `guardrail` assessment in the background after the
+  answer (the trace has to be saved first). All of this is fail-open.
+- `GET /api/sessions` and feedback work even while the agent models are not configured.
+- 169 tests pass (the registry tests use a real SQLite MLflow store, so the suite takes about a minute).
+
 ## 2026-12-18: Agent skeleton, step 6: sessions, streaming, stop (branch feature/agent_sessions_api, from feature/agent_memory)
 
 - `agent/sessions.py`: `SessionStore` (SQLite, `data/agent/sessions.db`, git-ignored): create, get, save, list, rename, delete, expire

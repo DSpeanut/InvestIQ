@@ -25,6 +25,9 @@ class SessionStore:
             db.execute("""CREATE TABLE IF NOT EXISTS sessions (
                 thread_id TEXT PRIMARY KEY, ticker TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL, memory_json TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, trace_id TEXT NOT NULL, thread_id TEXT, value TEXT NOT NULL,
+                comment TEXT, created_at TEXT NOT NULL)""")
 
     def _db(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -67,6 +70,18 @@ class SessionStore:
     def delete(self, thread_id: str) -> bool:
         with self._db() as db:
             return db.execute("DELETE FROM sessions WHERE thread_id=?", (thread_id,)).rowcount > 0
+
+    def add_feedback(self, trace_id: str, value: str, thread_id: str | None = None, comment: str | None = None) -> None:
+        with self._db() as db:
+            db.execute("INSERT INTO feedback (trace_id, thread_id, value, comment, created_at) VALUES (?,?,?,?,?)",
+                       (trace_id, thread_id, value, comment, _now()))
+
+    def feedback(self, thread_id: str | None = None) -> list[dict]:
+        sql, args = "SELECT * FROM feedback", ()
+        if thread_id:
+            sql, args = sql + " WHERE thread_id=?", (thread_id,)
+        with self._db() as db:
+            return [dict(r) for r in db.execute(sql + " ORDER BY id", args).fetchall()]
 
     def expire(self, days: int) -> int:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")

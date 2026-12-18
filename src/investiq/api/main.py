@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 import duckdb
 import pandas as pd
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from investiq.core.config import ROOT, duckdb_path
+from investiq.agent import feedback as agent_feedback
 from investiq.agent import service as agent
 from investiq.agent.runner import AgentRunner, SessionBusy
 from investiq.agent.sessions import SessionStore
@@ -131,13 +133,24 @@ class ChatIn(BaseModel):
 
 
 _runner: AgentRunner | None = None
+_sessions: SessionStore | None = None
+
+
+def get_sessions() -> SessionStore:
+    """Saved sessions and feedback work even while the agent's models are not configured."""
+    global _sessions
+    if _runner is not None:
+        return _runner.sessions
+    if _sessions is None:
+        _sessions = SessionStore()
+    return _sessions
 
 
 def get_runner() -> AgentRunner:
     """Built on first use. Raises AgentNotReady while the models are not set in config/settings.yaml."""
     global _runner
     if _runner is None:
-        _runner = AgentRunner(agent.get_runtime, SessionStore())
+        _runner = AgentRunner(agent.get_runtime, get_sessions())
     return _runner
 
 
@@ -177,12 +190,12 @@ def chat_cancel(run_id: str):
 
 @app.get("/api/sessions")
 def sessions(ticker: str | None = None):
-    return get_runner().sessions.list(ticker)
+    return get_sessions().list(ticker)
 
 
 @app.get("/api/sessions/{thread_id}")
 def session(thread_id: str):
-    memory = get_runner().sessions.get(thread_id)
+    memory = get_sessions().get(thread_id)
     if memory is None:
         raise HTTPException(404, "Unknown session")
     return {"thread_id": memory.thread_id, "ticker": memory.ticker, "title": memory.title,
@@ -195,16 +208,30 @@ class RenameIn(BaseModel):
 
 @app.patch("/api/sessions/{thread_id}")
 def rename_session(thread_id: str, body: RenameIn):
-    if not get_runner().sessions.rename(thread_id, body.title):
+    if not get_sessions().rename(thread_id, body.title):
         raise HTTPException(404, "Unknown session")
     return {"ok": True}
 
 
 @app.delete("/api/sessions/{thread_id}")
 def delete_session(thread_id: str):
-    if not get_runner().sessions.delete(thread_id):
+    if not get_sessions().delete(thread_id):
         raise HTTPException(404, "Unknown session")
     return {"ok": True}
+
+
+class FeedbackIn(BaseModel):
+    trace_id: str
+    value: Literal["up", "down"]
+    thread_id: str | None = None
+    comment: str | None = None
+
+
+@app.post("/api/feedback")
+def feedback(body: FeedbackIn):
+    """Thumbs up or down for one answer (use the trace_id from the answer). Saved locally and attached to the MLflow trace."""
+    get_sessions().add_feedback(body.trace_id, body.value, body.thread_id, (body.comment or "")[:1000] or None)
+    return {"saved": True, "mlflow": agent_feedback.record_user_rating(body.trace_id, body.value, body.comment)}
 
 
 FRONTEND = ROOT / "frontend" / "dist"

@@ -10,6 +10,7 @@ import threading
 import uuid
 from typing import Callable, Iterator
 
+from investiq.agent import feedback
 from investiq.agent.service import Runtime, TurnCancelled, compress_memory, run_turn
 from investiq.agent.sessions import SessionStore
 
@@ -99,16 +100,23 @@ class AgentRunner:
                 result, trace_id = run_turn(runtime.deps, run.ticker, run.question, [], run.thread_id, memory=memory,
                                             on_event=run.emit, cancel=run.cancel)
                 self.sessions.save(memory)
+                after_answer = lambda: feedback.record_guardrail(trace_id, result.get("guardrail_report", {}))
                 run.finish({"type": "answer", "answer": result.get("answer") or "I could not produce an answer.",
                             "trace_id": trace_id, "outcome": result.get("guardrail_report", {}).get("outcome", "clarify")})
             except TurnCancelled:
+                after_answer = lambda: None
                 self.sessions.save(memory)
                 run.finish({"type": "cancelled", "answer": "Stopped."})
             except Exception as e:
+                after_answer = lambda: None
                 log.exception("agent run failed")
                 run.finish({"type": "error", "answer": "Something went wrong while answering. The error was logged; please try again.",
                             "message": f"{type(e).__name__}: {e}"})
-            self._phase[run.thread_id] = "compressing"           # the answer is already delivered; tidy memory in the background
+            self._phase[run.thread_id] = "compressing"           # the answer is already delivered; tidy up in the background
+            try:
+                after_answer()                                   # attach the guardrail result to the trace (needs the trace saved first)
+            except Exception:
+                log.exception("could not annotate the trace")
             try:
                 if compress_memory(memory, runtime.deps):
                     self.sessions.save(memory)
