@@ -1,6 +1,6 @@
 # investIQ
 
-SEC filings and market data, an analyst agent and a dashboard. Python package: `investiq`.
+SEC filings and market data, an analyst agent and a dashboard. Python package: `investiq`. How and why it was built, decision by decision: [dev_log.md](dev_log.md).
 Stock Analyst agent
 
 ![investIQ dashboard with the analyst chat panel on the right](docs/images/dashboard-with-chat.jpg)
