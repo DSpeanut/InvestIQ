@@ -70,6 +70,21 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Restructure and rename to investiq (branch refactor/structure)
+
+- **Rename:** Python package `stockanalyst` is now `investiq` (imports, pyproject, scripts, env var `INVESTIQ_DB`). The DuckDB file keeps its
+  old name, `data/duckdb/stockanalyst.duckdb`, so no data moved. Older entries below use the old module paths.
+- **Layout:** `core/` (config, constants, models, storage), `etl/` (sec, embed, market), `agent/` (service.py), `api/` (main.py, services/).
+  Old `ingestion/` split into `etl/sec` and `etl/embed`; `dashboard/` data, insights, format moved to `api/services`; the agent stub is
+  `agent/service.py`. Tests mirror src. The Streamlit page and `.streamlit/` were removed (still in git history).
+- **Rule, enforced by `tests/test_architecture.py`:** core imports nobody; etl imports core; agent imports core; api imports core and agent.
+  Two changes were needed to satisfy it: `FilingRef` and `Chunk` moved to `core/models.py` (stores used them), and `SECTOR_ETFS` moved to
+  `core/constants.py` (the API used it). Old import paths still resolve through re-exports.
+- `config.py` moved one folder deeper, so `ROOT` is now `parents[3]`. pyproject now lists the real runtime dependencies (pandas, yfinance, fastapi, uvicorn).
+- 65 tests pass; batch, pipeline, index (dry run) and market ingest start; the API serves the same data as before.
+- **Not done:** routes are still one file (`api/main.py`); split into `routers/` when it grows. `etl/cli.py` is still the old stub with no `app`,
+  so the `investiq` console command does not work yet; use `python -m investiq.etl...`.
+
 ## 2026-12-18: investIQ: React dashboard on a FastAPI backend (branch feature/market_data)
 
 - **Name:** the product is now **investIQ** (UI, page title, API title). The Python package and repo keep the name `stockanalyst`.

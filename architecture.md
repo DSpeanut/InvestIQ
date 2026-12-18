@@ -1,4 +1,4 @@
-# StockAnalyst Agent: Architecture (Draft v0.1)
+# investIQ: Architecture (Draft v0.1)
 
 ## 1. Goals
 
@@ -139,18 +139,19 @@ Contents: financial metrics, risk factors and MD&A (with period-over-period chan
 ## 5. Repo Layout (proposed)
 
 ```
-StockAnalyst/
-├── architecture.md
-├── config/              # tickers.yaml (100-ticker watchlist), settings
-├── prompts/             # source files synced to the MLflow Prompt Registry
-├── src/
-│   ├── ingestion/       # scheduler, fetcher, parser, chunker, embedder
-│   ├── storage/         # repository interfaces + local impls
-│   ├── agent/           # router, graphs, tools, memory
-│   ├── eval/            # RAGAS runners, golden sets, numeric checks
-│   └── cli.py           # ingest | analyze TICKER | ask
+investIQ/
+├── architecture.md, log.md, README.md
+├── config/              # tickers.yaml (100-ticker watchlist), settings.yaml
+├── prompts/             # source files synced to the MLflow Prompt Registry (planned)
+├── src/investiq/
+│   ├── core/            # config, constants, storage (DuckDB, LanceDB, schemas)
+│   ├── etl/             # sec/ (download, parse, chunk), embed/ (embeddings, index), market/ (Yahoo provider)
+│   ├── agent/           # service.answer(); router, graphs, tools, memory to come
+│   └── api/             # FastAPI main.py + services/ (read-only queries)
+├── frontend/            # React + Vite dashboard
+├── evals/               # RAGAS runners, golden sets, numeric checks (planned)
 ├── data/                # raw filings, duckdb, vector index (gitignored)
-├── tests/
+├── tests/               # mirrors src/
 └── mlruns/              # local MLflow (gitignored)
 ```
 
