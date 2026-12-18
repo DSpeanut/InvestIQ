@@ -70,6 +70,117 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 8: chat panel (branch feature/agent_frontend_chat, from feature/agent_mlflow_prompts)
+
+- `frontend/src/Chat.tsx` and `chatApi.ts`: streamed answers (server-sent events), live progress lines (plan, skills done, writing,
+  checks), Stop button, New chat, History (resume or delete saved chats of the current company), one chat per company, source chips
+  under each answer (click one to see the stored tool result behind a `[tN]` citation), Helpful / Not helpful buttons (sent with the
+  trace id), and a fixed "not investment advice" line under the input.
+- API: `GET /api/sessions/{id}/results/{tN}` returns the stored tool result for a citation.
+- Checked in a real browser against the real database using a throwaway demo server with scripted stand-in models (not committed):
+  AAPL snapshot figures (27.6% net margin, 15.1% revenue growth, 32.0x forward P/E) matched the page and passed the guardrail; a peers
+  question showed the live plan line, the source chip opened the real `peers` result; Stop produced "Stopped."; History listed the chats.
+- Not covered by automated tests: the React code has no test setup yet (only the TypeScript build is checked).
+- 170 Python tests pass.
+
+## 2026-12-18: Agent skeleton, step 7: MLflow prompt registry, version pinning, feedback (branch feature/agent_mlflow_prompts)
+
+- `agent/prompts/registry.py`: `python -m investiq.agent.prompts.sync [--promote] [--dry-run]` registers each prompt file and each
+  SKILL.md as a versioned MLflow prompt (`router`, `synthesize`, `guardrail`, `compress`, `skill.<name>`) with tags (kind, mode, tools,
+  file, sha256) and a commit message. Files in git stay the source of truth.
+- Which version runs is decided by an alias (`agent.mlflow.prompt_alias`, default `production`). Sync only sets the alias the first time
+  a prompt is registered; a new version goes live only with `--promote`. To roll back, move the alias back in the MLflow UI.
+- Run time: `agent.mlflow.prompt_source` is `file` by default (nothing changes until you sync and switch it to `mlflow`).
+  With `mlflow`, every prompt and skill is read by alias (cached 60 s) and falls back to the local file if the server is down,
+  the alias is missing, or a registry SKILL.md does not parse or names an unknown tool.
+- Version pinning: every trace is tagged with the version of each prompt used (`prompt.router`, ...) and of each skill that ran
+  (`skill.general_qa` = `file:<hash>` or `mlflow:<n>`).
+- Feedback: `POST /api/feedback {trace_id, value: up|down, thread_id?, comment?}` saves locally (sessions DB) and attaches a
+  `user_rating` assessment to the trace. The guardrail outcome is attached as a `guardrail` assessment in the background after the
+  answer (the trace has to be saved first). All of this is fail-open.
+- `GET /api/sessions` and feedback work even while the agent models are not configured.
+- 169 tests pass (the registry tests use a real SQLite MLflow store, so the suite takes about a minute).
+
+## 2026-12-18: Agent skeleton, step 6: sessions, streaming, stop (branch feature/agent_sessions_api, from feature/agent_memory)
+
+- `agent/sessions.py`: `SessionStore` (SQLite, `data/agent/sessions.db`, git-ignored): create, get, save, list, rename, delete, expire
+  (default 30 days, `agent.sessions.retention_days`). A session is one thread; its whole `ThreadMemory` is stored as JSON.
+- `agent/runner.py`: `AgentRunner` runs each turn in a background thread. One turn at a time per session (409 if busy); while the
+  previous turn is only compressing its memory, a new question waits for it. Progress events: start, plan, skill_done, writing,
+  checking, answer (or cancelled / error). `cancel(run_id)` stops the turn at the next graph step and saves it as cancelled.
+  Memory compression runs after the answer event, so the user never waits for it.
+- `service.run_turn` now streams the graph (`updates` + `values`), emits progress events and honours the cancel flag.
+- API: `POST /api/chat` (ticker, question, optional thread_id; returns answer, thread_id, run_id, trace_id, outcome),
+  `POST /api/chat/stream` (server-sent events), `POST /api/chat/{run_id}/cancel`, `GET /api/sessions[?ticker=]`,
+  `GET|PATCH|DELETE /api/sessions/{id}`. Not-configured agent still answers politely with outcome `not_ready`.
+- A session belongs to one company: asking about another with the same thread_id is a 400, so the page starts a new session on a ticker switch.
+- A cancelled run is not traced as a clean turn (the span records the stop as an error). Acceptable for now; revisit with step 7.
+- 157 tests pass; the timing-based tests were repeated 4 times without a failure.
+
+## 2026-12-18: Agent skeleton, step 5: memory (branch feature/agent_memory, from feature/agent_tools)
+
+- `agent/memory.py`: `ThreadMemory` holds recent turns word for word, run records (important actions and findings only, with tool-call
+  summaries and result ids), one-line digests of older runs, a rolling summary, standing user instructions and the full tool results by
+  id. Everything serialises to JSON, ready for the sessions store (step 6).
+- Reuse: a follow-up turn gets earlier records only for the same company and the same data as-of date; anything else is listed in the
+  router and summary as "outdated, fetch again". Skills receive up to 3 matching earlier records as "results you may reuse".
+  The router and synthesize prompts now see the conversation (summary, recent turns, earlier runs).
+- Tool-result ids continue across turns (`ResultStore.load`), so a citation like [t3] stays unique in a thread and the guardrail can still
+  check figures reused from earlier turns.
+- Compression (`compress`, prompt `prompts/compress.md`): triggers on size (default 6000 tokens, stored results not counted) or turn
+  count (8). Keeps the last 3 turns, folds the rest into summary, digests and standing instructions. Any failure leaves memory unchanged;
+  `hard_trim` cuts the oldest digests and turns only past twice the budget.
+- Deviation from the plan diagram: compression is a function `service.compress_memory(memory, deps)` called after the answer is
+  returned (the sessions layer runs it in the background), not a graph node, so the user never waits for it.
+- 148 tests pass.
+
+## 2026-12-18: Agent skeleton, steps 3 and 4: data tools (branch feature/agent_tools, from feature/agent_graph)
+
+- Read-only queries moved from `api/services/data.py` to `core/queries.py` so the agent and the API share them (agent may not import api).
+  `core/config.duckdb_path()` is the one place for the DB path (`INVESTIQ_DB` overrides). The database file keeps its old name.
+- Tools (`agent/tools/data.py`): `sql_metrics(ticker, fiscal_year?, fiscal_period?)` (derived metrics for one period, formulas, source
+  filing accessions, recent history, available periods), `market(ticker)` (snapshot and valuation, returns vs sector ETF and SPY,
+  consensus, revisions, earnings surprises, ratings, analyst actions) and `peers(ticker)` (sector median forward P/E and P/S).
+  Fixed queries on a read-only connection; unknown tickers and a missing database come back as `{"error": ...}`.
+- A tool is called directly (no model) in a fixed flow when everything it requires is the ticker or as-of date, so optional extra
+  arguments such as fiscal_year are allowed.
+- Both starter skills now run end to end on a test database with the scripted models; the registry check passes at startup.
+- Tried on the real database: AAPL gives FY 2026 metrics, market data and 13 sector peers. Banks return only the metrics they have.
+- 137 tests pass.
+
+## 2026-12-18: Agent skeleton, step 2: the graph (branch feature/agent_graph, from feature/agent_system_skeleton)
+
+- Graph (`agent/graph.py`): load_context, skill_router, stage_gate, run_skill (parallel `Send`), stage_done, synthesize, guardrail,
+  fallback, clarify. Stages run in order; skills inside a stage run in parallel; a failing branch becomes a `failed` record.
+- Router: one model call, JSON plan, validated (unknown skill, limits, watchlist, company must be the selected one or named in the
+  question); one retry with the error; otherwise falls back to `general_qa` with the whole question. Behaviour is in `prompts/router.md`.
+- Skills run as `react` (tool loop, step limit, own message history) or `fixed` (data tools called with the ticker in parallel, `calc`
+  as a model-assisted step limited to that tool, then `write`).
+- Guardrail: code checks always on (figures must match tool-result numbers, `[tN]` citations must exist, figures need a citation);
+  rules in `prompts/guardrail.md` run as a model check when `agent.models.guardrail` is set. Retry feeds the problems back to
+  synthesize; after the retry limit the safe fallback answer is returned.
+- Tracing (`agent/tracing.py`): `mlflow.langchain.autolog()` plus one `chat_turn` root span per question with session id, ticker, skills,
+  outcome and prompt versions as tags. Fail-open; verified against a real SQLite MLflow store in tests.
+- `service.answer()` now runs the graph, but returns a plain "not configured / not ready" message until models are set in settings.yaml
+  and the data tools exist (step 3).
+- Prompts are local files with `{{placeholder}}`s; the MLflow-backed source comes in step 7 (same interface, file fallback).
+- 129 tests pass (stub tools and scripted fake models; no API key needed).
+- Numeric check is lenient on purpose (years, small counts, dates, citation markers, rounding, % and K/M/B/T are accepted);
+  tune `IGNORE_BELOW` and the tolerances in `guardrails/numeric.py`.
+
+## 2026-12-18: Agent skeleton, step 1 (branch feature/agent_system_skeleton)
+
+- Plan: `src/investiq/agent/agent_system_plan.md`. This step builds the foundations only; no graph or model calls yet.
+- Added `agent/state.py` (Plan, Stage, SkillCall, RunRecord, AgentState with an appending reducer for parallel branches),
+  `agent/config.py` (the `agent:` block of settings.yaml; model names are blank until the owner sets them),
+  `agent/skills/loader.py` (SKILL.md parser and validator, router catalog text) with the first two skills
+  (`company_snapshot` fixed, `general_qa` react), `agent/tools/registry.py` and the `calc` tool.
+- `tests/agent/fakes.py`: scripted chat model for tests. 24 new tests, 89 in total pass.
+- Dependencies added: langgraph, langchain-core.
+- Known gap, on purpose: `sql_metrics`, `market` and `peers` tools do not exist yet, so the skills fail the registry check until step 3.
+  Decision needed there: the read-only queries live in `api/services/data.py`, but `agent` may not import `api`. Proposal: move them to `core/`.
+- SKILL.md gotcha: quote any description that contains a colon (the loader now says so in its error).
+
 ## 2026-12-18: Restructure and rename to investiq (branch refactor/structure)
 
 - **Rename:** Python package `stockanalyst` is now `investiq` (imports, pyproject, scripts, env var `INVESTIQ_DB`). The DuckDB file keeps its

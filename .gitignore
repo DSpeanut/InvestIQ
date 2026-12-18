@@ -10,3 +10,7 @@ data/raw/*
 data/duckdb/*
 data/lancedb/*
 !data/*/.gitkeep
+
+data/mlflow/*
+data/agent/*
+mlruns/
