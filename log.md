@@ -70,6 +70,20 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: investIQ: React dashboard on a FastAPI backend (branch feature/market_data)
+
+- **Name:** the product is now **investIQ** (UI, page title, API title). The Python package and repo keep the name `stockanalyst`.
+- **Backend:** `api/app.py` (FastAPI) exposes the read-only queries as JSON: `/api/tickers`, `/api/company/{t}` (cards, snapshot, quick read),
+  `.../prices`, `.../market`, `.../filings`, `.../ownership`, `.../sentiment` (placeholder), `POST /api/chat` (calls `dashboard/agent.py`).
+  Quick-read rules moved to `dashboard/insights.py`, shared with the Streamlit page.
+- **Frontend:** `frontend/` (React 19, Vite, TypeScript, Tailwind 4, ECharts). Dark theme; ticker search ("/" focuses it); metric cards with
+  sparklines; company strip with 52-week bar; relative-performance and candlestick charts; consensus, EPS surprise, ratings, price-target,
+  revisions, filings, ownership, news; chat panel. `npm run build` output is served by the API at http://localhost:8000.
+- Both servers bind to 127.0.0.1 (checked: not reachable from the LAN address). 63 tests pass (API tests use a temp database).
+- **Still open:** sentiment drift (needs earlier 10-Qs plus a scorer); banks show dashes on every metric card (their filings lack the standard
+  revenue / margin tags); the bundle is 842 kB (ECharts) and could be code-split; a refactor slip in the Streamlit page was caught only by the
+  headless test, so run `pytest` and the headless Streamlit check after touching it.
+
 ## 2026-12-18: Dashboard v1 (Streamlit), branch feature/market_data
 
 - `dashboard/app.py` (page), `dashboard/data.py` (read-only queries, no Streamlit), `dashboard/format.py`, `dashboard/agent.py` (chat stub).

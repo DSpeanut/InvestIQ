@@ -160,3 +160,7 @@ def peer_valuation(con, ticker: str) -> dict:
         FROM valuation_snapshot v JOIN security_master s USING (ticker)
         WHERE s.gics_sector = (SELECT gics_sector FROM security_master WHERE ticker = ?) AND v.ticker <> ?
           AND v.as_of = (SELECT max(as_of) FROM valuation_snapshot)""", [ticker, ticker])
+
+
+def ohlc(con, ticker: str) -> pd.DataFrame:
+    return _df(con, "SELECT date, open, high, low, close, volume FROM prices_daily WHERE ticker=? ORDER BY date", [ticker])

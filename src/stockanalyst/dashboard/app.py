@@ -12,13 +12,13 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))   # so `streamlit run` finds the package without install
 
 from stockanalyst.config import ROOT                                    # noqa: E402
-from stockanalyst.dashboard import agent, data                          # noqa: E402
+from stockanalyst.dashboard import agent, data, insights                          # noqa: E402
 from stockanalyst.dashboard import format as fmt                        # noqa: E402
 
 DB = ROOT / "data" / "duckdb" / "stockanalyst.duckdb"
 NAVY, BLUE, GREY, GREEN, RED = "#1F4E79", "#3B82C4", "#8A97A6", "#2E7D5B", "#B3443F"
 
-st.set_page_config(page_title="StockAnalyst", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="investIQ", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""
 <style>
   .block-container {padding-top: 1.6rem; padding-bottom: 2rem; max-width: 1500px;}
@@ -49,6 +49,15 @@ def chart_layout(fig: go.Figure, height: int = 330) -> go.Figure:
     fig.update_xaxes(showgrid=False)
     fig.update_yaxes(gridcolor="#E3E8EE")
     return fig
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _quick(t: str):
+    con = data.connect(DB)
+    try:
+        return insights.quick_read(con, t)
+    finally:
+        con.close()
 
 
 def period_label(p: tuple[int, str]) -> str:
@@ -137,30 +146,9 @@ with left:
     # ---- quick read (rule-based) ---------------------------------------------------------------------------------
     st.markdown("#### Quick read")
     with st.container(border=True):
-        bullets: list[str] = []
-        rets = q("period_returns", ticker)
         etf = q("sector_etf", ticker)
-        if rets.get(ticker) is not None and rets.get("SPY") is not None:
-            extra = f", the sector ({etf}) {fmt.pct(rets.get(etf), 1, True)}" if etf and rets.get(etf) is not None else ""
-            bullets.append(f"**Price:** {fmt.pct(rets[ticker], 1, True)} over the window; the S&P 500 (SPY) {fmt.pct(rets['SPY'], 1, True)}{extra}.")
-        peers = q("peer_valuation", ticker)
-        if snap.get("pe_forward") and peers.get("pe_forward"):
-            diff = snap["pe_forward"] / peers["pe_forward"] - 1
-            bullets.append(f"**Valuation:** forward P/E {fmt.mult(snap['pe_forward'])} is {abs(diff) * 100:.0f}% {'above' if diff > 0 else 'below'} "
-                           f"the sector median of {fmt.mult(peers['pe_forward'])} ({int(peers['n'])} peers in the watchlist).")
         eh = q("earnings_history", ticker)
-        if not eh.empty and eh.surprise_pct.notna().any():
-            last = eh.dropna(subset=["surprise_pct"]).iloc[-1]
-            beats = int((eh.surprise_pct > 0).sum())
-            bullets.append(f"**Earnings:** last quarter EPS surprise {fmt.pct(last.surprise_pct, 1, True)}; beat estimates in {beats} of the last {len(eh)} quarters.")
-        rev = q("revisions", ticker)
-        r0 = rev[rev.period == "0y"]
-        if not r0.empty and r0.iloc[0].eps_now and r0.iloc[0].eps_90d:
-            ch = r0.iloc[0].eps_now / r0.iloc[0].eps_90d - 1
-            bullets.append(f"**Estimates:** current-year EPS consensus {fmt.pct(ch, 1, True)} over the last 90 days "
-                           f"({int(r0.iloc[0].up_30d or 0)} analysts up, {int(r0.iloc[0].down_30d or 0)} down in 30 days).")
-        if snap.get("target_mean") and snap.get("price"):
-            bullets.append(f"**Analysts:** mean price target {fmt.price(snap['target_mean'])}, {fmt.pct(snap['target_mean'] / snap['price'] - 1, 1, True)} vs the current price.")
+        bullets = [f"**{b['label']}:** {b['text']}" for b in _quick(ticker)]
         st.markdown("\n".join(f"- {b}" for b in bullets) if bullets else "Not enough data for a summary yet.")
         st.caption("Rule-based summary of the data on this page. The analyst agent's write-up will appear here once it is connected.")
 
