@@ -34,10 +34,12 @@ class ToolRegistry:
             self.get(skill.tools)
 
 
-def default_registry() -> ToolRegistry:
+def default_registry(db_path=None) -> ToolRegistry:
     from investiq.agent.tools.calc import calc
+    from investiq.agent.tools.data import make_data_tools
 
     registry = ToolRegistry()
     registry.register(calc)
-    # sql_metrics, market and peers are added with company_snapshot (build step 3)
+    for tool in (make_data_tools(db_path) if db_path else make_data_tools()):
+        registry.register(tool)
     return registry

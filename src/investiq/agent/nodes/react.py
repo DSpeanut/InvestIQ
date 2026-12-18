@@ -33,7 +33,7 @@ def run_react(skill: Skill, call: SkillCall, deps: Deps, prior: list[RunRecord],
             else:
                 result, log = run_tool(tool, tc["args"], deps.store, lim.tool_timeout_s)
                 logs.append(log)
-            messages.append(ToolMessage(json.dumps(result, default=str)[:6000], tool_call_id=tc["id"]))
+            messages.append(ToolMessage(json.dumps(result, default=str)[:8000], tool_call_id=tc["id"]))
     else:  # step limit reached: ask for the answer from what it has
         messages.append(HumanMessage("Step limit reached. Give your final answer now, using only what you have gathered."))
         final = text_of(model.invoke(messages))

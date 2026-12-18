@@ -24,7 +24,7 @@ def test_calc_errors_do_not_raise():
 
 def test_registry_rules():
     registry = default_registry()
-    assert registry.names() == ["calc"]
+    assert registry.names() == ["calc", "market", "peers", "sql_metrics"]
     assert registry.get(["calc"])[0].name == "calc"
     with pytest.raises(KeyError):
         registry.get(["nope"])

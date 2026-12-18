@@ -55,3 +55,8 @@ def load_settings(path: Path | None = None) -> Settings:
         raw_dir=ROOT / raw.get("paths", {}).get("raw", "data/raw"),
         raw=raw,
     )
+
+
+def duckdb_path() -> Path:
+    """The DuckDB file: INVESTIQ_DB if set, else data/duckdb/stockanalyst.duckdb (the file keeps its old name)."""
+    return Path(os.environ.get("INVESTIQ_DB") or ROOT / "data" / "duckdb" / "stockanalyst.duckdb")

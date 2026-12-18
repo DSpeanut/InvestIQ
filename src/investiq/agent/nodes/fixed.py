@@ -18,7 +18,9 @@ ASSISTED_CALLS = 3
 
 
 def _is_direct(tool) -> bool:
-    return set(tool.args) <= DIRECT_ARGS
+    """A tool is called directly (no model) when everything it REQUIRES is the ticker or as-of date; optional extras are fine."""
+    schema = tool.args_schema.model_json_schema() if hasattr(tool.args_schema, "model_json_schema") else {"required": list(tool.args)}
+    return set(schema.get("required", [])) <= DIRECT_ARGS
 
 
 def _assisted(tool, gathered: dict, call: SkillCall, deps: Deps, logs: list[ToolLog]) -> None:
@@ -34,11 +36,11 @@ def _assisted(tool, gathered: dict, call: SkillCall, deps: Deps, logs: list[Tool
             result, log = run_tool(tool, tc["args"], deps.store, deps.settings.limits.tool_timeout_s)
             logs.append(log)
             gathered.setdefault(f"{tool.name}_results", []).append({"id": log.result_id, "result": result})
-            messages.append(ToolMessage(json.dumps(result, default=str)[:4000], tool_call_id=tc["id"]))
+            messages.append(ToolMessage(json.dumps(result, default=str)[:8000], tool_call_id=tc["id"]))
 
 
 def _render(gathered: dict) -> str:
-    return "\n".join(f"[{item['id']}] {name}: {json.dumps(item['result'], default=str)[:4000]}"
+    return "\n".join(f"[{item['id']}] {name}: {json.dumps(item['result'], default=str)[:8000]}"
                      for name, items in gathered.items() for item in (items if isinstance(items, list) else [items]))
 
 

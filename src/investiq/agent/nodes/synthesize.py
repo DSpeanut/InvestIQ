@@ -9,7 +9,7 @@ from investiq.agent.deps import Deps
 from investiq.agent.nodes.common import text_of
 from investiq.agent.state import AgentState, RunRecord
 
-RESULT_CHARS = 3000
+RESULT_CHARS = 8000
 
 
 def format_evidence(records: list[RunRecord], deps: Deps) -> str:

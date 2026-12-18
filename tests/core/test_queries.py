@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from investiq.api.services import data, format as fmt
+from investiq.api.services import format as fmt
+from investiq.core import queries as data
 from investiq.core.storage.duckdb_store import ManifestStore
 from investiq.core.storage.market_store import MarketStore
 

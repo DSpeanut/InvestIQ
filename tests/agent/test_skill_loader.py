@@ -56,7 +56,9 @@ def test_name_must_match_folder():
         parse_skill(GOOD, expected_name="other")
 
 
-def test_registry_checks_skill_tools_at_startup():
+def test_registry_check_passes_for_the_real_skills_and_catches_a_missing_tool():
     registry = default_registry()
-    with pytest.raises(KeyError, match="sql_metrics"):
-        registry.check_skills(load_skills())   # sql_metrics, market, peers arrive in build step 3
+    registry.check_skills(load_skills())
+    broken = parse_skill(GOOD.replace("tools: [calc]", "tools: [calc, nope]").replace("  - calc\n", "  - calc\n"))
+    with pytest.raises(KeyError, match="nope"):
+        registry.check_skills({"demo": broken})

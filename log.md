@@ -70,6 +70,20 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, steps 3 and 4: data tools (branch feature/agent_tools, from feature/agent_graph)
+
+- Read-only queries moved from `api/services/data.py` to `core/queries.py` so the agent and the API share them (agent may not import api).
+  `core/config.duckdb_path()` is the one place for the DB path (`INVESTIQ_DB` overrides). The database file keeps its old name.
+- Tools (`agent/tools/data.py`): `sql_metrics(ticker, fiscal_year?, fiscal_period?)` (derived metrics for one period, formulas, source
+  filing accessions, recent history, available periods), `market(ticker)` (snapshot and valuation, returns vs sector ETF and SPY,
+  consensus, revisions, earnings surprises, ratings, analyst actions) and `peers(ticker)` (sector median forward P/E and P/S).
+  Fixed queries on a read-only connection; unknown tickers and a missing database come back as `{"error": ...}`.
+- A tool is called directly (no model) in a fixed flow when everything it requires is the ticker or as-of date, so optional extra
+  arguments such as fiscal_year are allowed.
+- Both starter skills now run end to end on a test database with the scripted models; the registry check passes at startup.
+- Tried on the real database: AAPL gives FY 2026 metrics, market data and 13 sector peers. Banks return only the metrics they have.
+- 137 tests pass.
+
 ## 2026-12-18: Agent skeleton, step 2: the graph (branch feature/agent_graph, from feature/agent_system_skeleton)
 
 - Graph (`agent/graph.py`): load_context, skill_router, stage_gate, run_skill (parallel `Send`), stage_done, synthesize, guardrail,

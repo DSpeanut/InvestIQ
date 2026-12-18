@@ -1,7 +1,7 @@
 """The rule-based 'quick read': a few plain sentences computed from the data. One source for every UI."""
 from __future__ import annotations
 
-from investiq.api.services import data
+from investiq.core import queries as data
 from investiq.api.services import format as fmt
 
 

@@ -1,4 +1,4 @@
-"""JSON API for the React dashboard. Thin: every endpoint is a read-only query from dashboard/data.py.
+"""JSON API for the React dashboard. Thin: every endpoint is a read-only query from core/queries.py.
 
 Run:  .venv/bin/uvicorn investiq.api.main:app --port 8000        (binds to this Mac only unless you pass --host)
 If frontend/dist exists (npm run build), the same server serves the page at http://localhost:8000."""
@@ -14,11 +14,12 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from investiq.core.config import ROOT
+from investiq.core.config import ROOT, duckdb_path
 from investiq.agent import service as agent
-from investiq.api.services import data, insights
+from investiq.api.services import insights
+from investiq.core import queries as data
 
-DB_PATH = Path(os.environ.get("INVESTIQ_DB") or ROOT / "data" / "duckdb" / "stockanalyst.duckdb")
+DB_PATH = duckdb_path()
 app = FastAPI(title="investIQ API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 # (key, label, kind, higher_is_better). kind decides how the number is shown and how the change is measured.
