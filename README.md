@@ -3,6 +3,15 @@
 SEC filings and market data, an analyst agent and a dashboard. Python package: `investiq`.
 Stock Analyst agent
 
+![investIQ dashboard with the analyst chat panel on the right](docs/images/dashboard-with-chat.jpg)
+
+*The dashboard (AAPL, real ingested data) with the chat panel. The chat answer in this capture came from scripted stand-in models, not a real LLM,
+so it shows the layout and the data flow rather than answer quality.*
+
+![Chat panel: an answer with a source chip opened to show the stored tool result](docs/images/chat-sources.jpg)
+
+*Each answer lists its sources. Clicking one shows the stored tool result behind the figure (here, the `peers` result).*
+
 ## Run
 
 ```bash
