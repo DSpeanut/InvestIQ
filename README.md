@@ -1,2 +1,2 @@
-# StockAnalyst
-Stock Analyst agent
+# InvestIQ
+Investment agent
