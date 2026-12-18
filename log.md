@@ -70,6 +70,18 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Dashboard v1 (Streamlit), branch feature/market_data
+
+- `dashboard/app.py` (page), `dashboard/data.py` (read-only queries, no Streamlit), `dashboard/format.py`, `dashboard/agent.py` (chat stub).
+  Layout: company picker and period, company strip (price, cap, forward P/E, EV/EBITDA, 52-week range, next earnings), six metric cards
+  with change vs prior year beside the sentiment-drift panel, a rule-based quick read, tabs (price and valuation, estimates and ratings,
+  filings and events, ownership and news), and the chat on the right. Streamlit, not FastAPI: no separate API or frontend.
+- **Sentiment drift is a placeholder.** It needs a previous 10-Q per company (only the latest is on file) and a scorer
+  (Loughran-McDonald word lists, run on the parsed section text). Next step: backfill one earlier 10-Q per ticker, then build the scorer.
+- The quick read is rules over the data on the page, not the agent. Its sector P/E median uses Yahoo's figures as delivered.
+- Server is bound to localhost (Streamlit listens on all interfaces by default). 58 tests pass; checked in a real browser for AAPL.
+- The 8-K summaries are short for some filings (parser output, e.g. AAPL's "On November 9, 2026, Apple Inc."): worth a look later.
+
 ## 2026-12-18: Market data layer, last 30 days ingested (branch feature/market_data)
 
 - **Why:** EDGAR has no prices, valuation, consensus or ownership. We mimic a Bloomberg / FactSet feed with Yahoo Finance
