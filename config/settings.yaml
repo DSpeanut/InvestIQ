@@ -1,0 +1,47 @@
+sec:
+  user_agent: "investIQ your-name your-email@example.com"  # SEC requires a real contact
+  max_requests_per_second: 8
+  forms: ["8-K", "10-Q", "10-K", "10-K/A", "10-Q/A"]
+paths:
+  raw: data/raw
+  duckdb: data/duckdb/stockanalyst.duckdb
+  lancedb: data/lancedb
+embedding:
+  provider: openai              # key is read from the OPENAI_API_KEY environment variable
+  model: text-embedding-3-small
+  dimension: 1536
+  batch_size: 128
+chunking:                       # chunker defaults; see ingestion/chunker.py
+  periodic_tokens: 700          # 10-Q / 10-K
+  periodic_overlap: 0.15
+  eightk_max_tokens: 1500       # 8-K item or exhibit, no overlap
+backfill:
+  annual_quarterly_years: 3
+  eightk_months: 12
+agent:                          # see src/investiq/agent/agent_system_plan.md
+  models:                       # one chat model per node, "provider:model" (e.g. "anthropic:<model id>"); the owner fills these in
+    router: ""
+    skill: ""
+    synthesize: ""
+    guardrail: ""
+    compress: ""
+  limits:
+    max_stages: 3
+    max_skills_per_stage: 3
+    max_react_steps: 6
+    max_guardrail_retries: 1
+    tool_timeout_s: 20
+    concurrency: 3
+  memory:
+    verbatim_turns: 3
+    compress_tokens: 6000
+    compress_turns: 8
+  mlflow:
+    tracking_uri: sqlite:///data/mlflow/mlflow.db
+    experiment: investiq-agent
+    tracing: true
+    prompt_alias: production
+    prompt_source: file           # change to "mlflow" after `python -m investiq.agent.prompts.sync`; the files stay the fallback
+    prompt_cache_s: 60
+  sessions:
+    retention_days: 30

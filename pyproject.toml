@@ -1,0 +1,40 @@
+[project]
+name = "investiq"
+version = "0.1.0"
+description = "SEC filings and market data ingestion, analyst agent and dashboard"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx",
+  "tenacity",
+  "pydantic>=2",
+  "pyyaml",
+  "typer",
+  "duckdb",
+  "lancedb>=0.25,<0.26",  # newest release with a prebuilt Intel-Mac wheel; relax on Apple silicon
+  "beautifulsoup4",
+  "lxml",
+  "mlflow",
+  "pandas",
+  "yfinance",
+  "fastapi",
+  "uvicorn",
+  "langgraph",
+  "langchain-core",
+  "langchain",   # init_chat_model; install the provider package you use (e.g. langchain-anthropic)
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+investiq = "investiq.etl.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/investiq"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
