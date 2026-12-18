@@ -155,3 +155,11 @@ def test_session_endpoints_and_errors(api):
     assert api.get("/api/sessions/nope").status_code == 404 and api.delete("/api/sessions/nope").status_code == 404
     assert api.delete(f"/api/sessions/{sid}").status_code == 200 and api.get(f"/api/sessions/{sid}").status_code == 404
     assert api.post("/api/chat/nope/cancel").json() == {"cancelled": False}
+
+
+def test_citation_source_endpoint(api, store):
+    done = api.post("/api/chat", json={"ticker": "AAPL", "question": "q"}).json()
+    r = api.get(f"/api/sessions/{done['thread_id']}/results/t1").json()
+    assert r["id"] == "t1" and r["tool"] == "sql_metrics" and "revenue_growth_yoy" in r["result"]
+    assert api.get(f"/api/sessions/{done['thread_id']}/results/t99").status_code == 404
+    assert api.get("/api/sessions/nope/results/t1").status_code == 404

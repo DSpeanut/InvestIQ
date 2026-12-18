@@ -202,6 +202,16 @@ def session(thread_id: str):
             "turns": [{"index": t.index, "question": t.question, "answer": t.answer, "status": t.status, "skills": t.skills} for t in memory.turns]}
 
 
+@app.get("/api/sessions/{thread_id}/results/{result_id}")
+def session_result(thread_id: str, result_id: str):
+    """The stored tool result behind a citation marker like [t3] in an answer."""
+    memory = get_sessions().get(thread_id)
+    item = memory.results.get(result_id) if memory else None
+    if item is None:
+        raise HTTPException(404, "Unknown result")
+    return {"id": result_id, **item}
+
+
 class RenameIn(BaseModel):
     title: str
 

@@ -70,6 +70,19 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 8: chat panel (branch feature/agent_frontend_chat, from feature/agent_mlflow_prompts)
+
+- `frontend/src/Chat.tsx` and `chatApi.ts`: streamed answers (server-sent events), live progress lines (plan, skills done, writing,
+  checks), Stop button, New chat, History (resume or delete saved chats of the current company), one chat per company, source chips
+  under each answer (click one to see the stored tool result behind a `[tN]` citation), Helpful / Not helpful buttons (sent with the
+  trace id), and a fixed "not investment advice" line under the input.
+- API: `GET /api/sessions/{id}/results/{tN}` returns the stored tool result for a citation.
+- Checked in a real browser against the real database using a throwaway demo server with scripted stand-in models (not committed):
+  AAPL snapshot figures (27.6% net margin, 15.1% revenue growth, 32.0x forward P/E) matched the page and passed the guardrail; a peers
+  question showed the live plan line, the source chip opened the real `peers` result; Stop produced "Stopped."; History listed the chats.
+- Not covered by automated tests: the React code has no test setup yet (only the TypeScript build is checked).
+- 170 Python tests pass.
+
 ## 2026-12-18: Agent skeleton, step 7: MLflow prompt registry, version pinning, feedback (branch feature/agent_mlflow_prompts)
 
 - `agent/prompts/registry.py`: `python -m investiq.agent.prompts.sync [--promote] [--dry-run]` registers each prompt file and each
