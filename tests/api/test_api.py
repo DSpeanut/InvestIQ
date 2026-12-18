@@ -56,6 +56,13 @@ def test_unknown_ticker_and_benchmarks_are_404(client):
     assert client.get("/api/company/SPY").status_code == 404
 
 
-def test_chat_goes_through_the_agent_stub(client):
-    r = client.post("/api/chat", json={"ticker": "aaa", "question": "hi"}).json()
-    assert "AAA" in r["answer"]
+def test_chat_passes_the_question_to_the_agent(client, monkeypatch):
+    seen = {}
+    monkeypatch.setattr("investiq.api.main.agent.answer", lambda t, q, h: seen.update(t=t, q=q, h=h) or "reply")
+    r = client.post("/api/chat", json={"ticker": "aaa", "question": "hi", "history": [{"role": "user", "content": "x"}]}).json()
+    assert r["answer"] == "reply" and seen == {"t": "AAA", "q": "hi", "h": [{"role": "user", "content": "x"}]}
+
+
+def test_chat_answers_politely_when_the_agent_is_not_configured(client):
+    r = client.post("/api/chat", json={"ticker": "aaa", "question": "hi"})
+    assert r.status_code == 200 and "agent is not" in r.json()["answer"].lower()

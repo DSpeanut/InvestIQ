@@ -4,7 +4,6 @@ A RunRecord is what one skill run leaves behind in the thread: only important ac
 full message loop. Raw tool results are stored elsewhere by id (`result_id`)."""
 from __future__ import annotations
 
-import operator
 from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
@@ -68,15 +67,31 @@ class RunRecord(BaseModel):
         return f"{head} -> {self.status}" if self.status != "ok" else f"{head} -> {self.conclusion[:120]}"
 
 
+RESET = "__reset__"
+
+
+def merge_records(left: list, right: list) -> list:
+    """Parallel branches append their records. A turn clears the list by returning [RESET] (used by the memory step)."""
+    if right and right[0] == RESET:
+        return []
+    return (left or []) + right
+
+
+def merge_dicts(left: dict, right: dict) -> dict:
+    return {**(left or {}), **right}
+
+
 class AgentState(TypedDict, total=False):
     ticker: str
     question: str
     history: list[dict]
+    memory_records: list                                # run records from earlier turns (step 5)
     summary: str                                        # rolling summary of older turns
     as_of: str                                          # data as-of date
     plan: Plan
     stage: int                                          # index of the stage being run
-    records: Annotated[list[RunRecord], operator.add]   # parallel branches append here
+    records: Annotated[list, merge_records]             # parallel branches append here
+    prompt_versions: Annotated[dict, merge_dicts]       # prompt name -> "source:version" used in this turn
     draft: str
     citations: list[str]
     guardrail_report: dict

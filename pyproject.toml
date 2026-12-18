@@ -20,6 +20,7 @@ dependencies = [
   "uvicorn",
   "langgraph",
   "langchain-core",
+  "langchain",   # init_chat_model; install the provider package you use (e.g. langchain-anthropic)
 ]
 
 [project.optional-dependencies]

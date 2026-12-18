@@ -70,6 +70,26 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 2: the graph (branch feature/agent_graph, from feature/agent_system_skeleton)
+
+- Graph (`agent/graph.py`): load_context, skill_router, stage_gate, run_skill (parallel `Send`), stage_done, synthesize, guardrail,
+  fallback, clarify. Stages run in order; skills inside a stage run in parallel; a failing branch becomes a `failed` record.
+- Router: one model call, JSON plan, validated (unknown skill, limits, watchlist, company must be the selected one or named in the
+  question); one retry with the error; otherwise falls back to `general_qa` with the whole question. Behaviour is in `prompts/router.md`.
+- Skills run as `react` (tool loop, step limit, own message history) or `fixed` (data tools called with the ticker in parallel, `calc`
+  as a model-assisted step limited to that tool, then `write`).
+- Guardrail: code checks always on (figures must match tool-result numbers, `[tN]` citations must exist, figures need a citation);
+  rules in `prompts/guardrail.md` run as a model check when `agent.models.guardrail` is set. Retry feeds the problems back to
+  synthesize; after the retry limit the safe fallback answer is returned.
+- Tracing (`agent/tracing.py`): `mlflow.langchain.autolog()` plus one `chat_turn` root span per question with session id, ticker, skills,
+  outcome and prompt versions as tags. Fail-open; verified against a real SQLite MLflow store in tests.
+- `service.answer()` now runs the graph, but returns a plain "not configured / not ready" message until models are set in settings.yaml
+  and the data tools exist (step 3).
+- Prompts are local files with `{{placeholder}}`s; the MLflow-backed source comes in step 7 (same interface, file fallback).
+- 129 tests pass (stub tools and scripted fake models; no API key needed).
+- Numeric check is lenient on purpose (years, small counts, dates, citation markers, rounding, % and K/M/B/T are accepted);
+  tune `IGNORE_BELOW` and the tolerances in `guardrails/numeric.py`.
+
 ## 2026-12-18: Agent skeleton, step 1 (branch feature/agent_system_skeleton)
 
 - Plan: `src/investiq/agent/agent_system_plan.md`. This step builds the foundations only; no graph or model calls yet.

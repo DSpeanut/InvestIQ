@@ -1,10 +1,9 @@
-import operator
 import typing
 
 import pytest
 from pydantic import ValidationError
 
-from investiq.agent.state import AgentState, Plan, RunRecord, SkillCall, Stage
+from investiq.agent.state import RESET, AgentState, Plan, RunRecord, SkillCall, Stage, merge_records
 
 
 def call(skill="general_qa", ticker="AAPL", q="what are the risks?"):
@@ -46,7 +45,8 @@ def test_run_record_digest():
     assert bad.digest().endswith("-> failed")
 
 
-def test_records_reducer_appends_parallel_branches():
-    # the state annotation must be an appending reducer, so parallel branches do not overwrite each other
+def test_records_reducer_appends_parallel_branches_and_resets_per_turn():
     meta = typing.get_type_hints(AgentState, include_extras=True)["records"].__metadata__
-    assert meta == (operator.add,)
+    assert meta == (merge_records,)
+    assert merge_records([1], [2, 3]) == [1, 2, 3] and merge_records(None, [1]) == [1]
+    assert merge_records([1, 2], [RESET]) == []
