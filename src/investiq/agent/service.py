@@ -12,7 +12,9 @@ from investiq.agent import tracing
 from investiq.agent.config import AgentSettings, load_agent_settings
 from investiq.agent.deps import Deps
 from investiq.agent.graph import build_graph
+from investiq.agent.evidence import ResultStore
 from investiq.agent.llm import make_models
+from investiq.agent.memory import ThreadMemory, compress
 from investiq.agent.skills.loader import load_skills
 from investiq.agent.tools.registry import default_registry
 
@@ -51,17 +53,50 @@ def get_runtime() -> Runtime:
     return _runtime
 
 
-def run_turn(deps: Deps, ticker: str, question: str, history: list[dict], thread_id: str) -> tuple[dict, str | None]:
-    """One question through the graph, traced. Each turn gets its own evidence store."""
-    from investiq.agent.evidence import ResultStore
+def data_as_of() -> str:
+    """The date of the newest market data, as text. Memory is reused only while this has not changed."""
+    try:
+        from investiq.core import queries as q
+        from investiq.core.config import duckdb_path
 
+        con = q.connect(duckdb_path())
+        try:
+            return str(q.data_as_of(con).get("prices") or "")[:10]
+        finally:
+            con.close()
+    except Exception:
+        return ""
+
+
+def run_turn(deps: Deps, ticker: str, question: str, history: list[dict], thread_id: str,
+             memory: ThreadMemory | None = None, as_of: str | None = None) -> tuple[dict, str | None]:
+    """One question through the graph, traced. With `memory`, the turn sees earlier turns and runs, and is added to it afterwards."""
+    ticker = ticker.upper()
+    as_of = data_as_of() if as_of is None else as_of
+    store = ResultStore.load(memory.results) if memory else ResultStore()
     turn_deps = Deps(models=deps.models, registry=deps.registry, skills=deps.skills, settings=deps.settings,
-                     store=ResultStore(), prompts=deps.prompts)
+                     store=store, prompts=deps.prompts)
+    inputs: dict = {"ticker": ticker, "question": question, "history": history, "as_of": as_of}
+    if memory:
+        inputs.update(history=memory.history(deps.settings.memory.verbatim_turns), summary=memory.summary_text(ticker, as_of),
+                      memory_records=memory.valid_records(ticker, as_of))
     graph = build_graph(turn_deps)
-    return tracing.traced_turn(
-        lambda: graph.invoke({"ticker": ticker, "question": question, "history": history}),
-        thread_id=thread_id, ticker=ticker, question=question,
-    )
+    result, trace_id = tracing.traced_turn(lambda: graph.invoke(inputs), thread_id=thread_id, ticker=ticker, question=question)
+    if memory:
+        memory.record_turn(question, result.get("answer", ""), ticker, as_of, result.get("records", []), store)
+    return result, trace_id
+
+
+def compress_memory(memory: ThreadMemory, deps: Deps) -> bool:
+    """Run after the answer has been returned (the sessions layer calls it in the background). Never raises."""
+    model = deps.models.get("compress")
+    if model is None or not memory.needs_compression(deps.settings.memory):
+        return False
+    try:
+        return compress(memory, model, deps.prompts.get("compress").text, deps.settings.memory)
+    except Exception:
+        log.exception("memory compression failed")
+        return False
 
 
 def answer(ticker: str, question: str, history: list[dict]) -> str:

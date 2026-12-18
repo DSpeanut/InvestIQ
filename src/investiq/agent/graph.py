@@ -14,6 +14,8 @@ from investiq.agent.nodes.skill_run import make_run_skill
 from investiq.agent.nodes.synthesize import make_synthesize
 from investiq.agent.state import AgentState
 
+MAX_REUSED_RECORDS = 3
+
 
 def after_router(state: AgentState) -> str:
     return "clarify" if state["plan"].clarify else "stage_gate"
@@ -25,7 +27,14 @@ def fan_out(state: AgentState):
     if stage >= len(plan.stages):
         return "synthesize"
     earlier = [r for r in state.get("records", []) if r.stage < stage]
-    return [Send("run_skill", {"call": call, "stage": stage, "prior": earlier}) for call in plan.stages[stage].skills]
+    return [Send("run_skill", {"call": call, "stage": stage, "prior": earlier + remembered_for(call, state)}) for call in plan.stages[stage].skills]
+
+
+def remembered_for(call, state: AgentState) -> list:
+    """Records from earlier turns that match this skill call: same company, the same skill first, newest first, a few only."""
+    same = [r for r in state.get("memory_records", []) if r.ticker == call.ticker]
+    ranked = sorted(same, key=lambda r: (r.skill != call.skill, -r.turn))
+    return ranked[:MAX_REUSED_RECORDS]
 
 
 def stage_done(state: AgentState) -> dict:

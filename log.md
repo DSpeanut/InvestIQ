@@ -70,6 +70,23 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 5: memory (branch feature/agent_memory, from feature/agent_tools)
+
+- `agent/memory.py`: `ThreadMemory` holds recent turns word for word, run records (important actions and findings only, with tool-call
+  summaries and result ids), one-line digests of older runs, a rolling summary, standing user instructions and the full tool results by
+  id. Everything serialises to JSON, ready for the sessions store (step 6).
+- Reuse: a follow-up turn gets earlier records only for the same company and the same data as-of date; anything else is listed in the
+  router and summary as "outdated, fetch again". Skills receive up to 3 matching earlier records as "results you may reuse".
+  The router and synthesize prompts now see the conversation (summary, recent turns, earlier runs).
+- Tool-result ids continue across turns (`ResultStore.load`), so a citation like [t3] stays unique in a thread and the guardrail can still
+  check figures reused from earlier turns.
+- Compression (`compress`, prompt `prompts/compress.md`): triggers on size (default 6000 tokens, stored results not counted) or turn
+  count (8). Keeps the last 3 turns, folds the rest into summary, digests and standing instructions. Any failure leaves memory unchanged;
+  `hard_trim` cuts the oldest digests and turns only past twice the budget.
+- Deviation from the plan diagram: compression is a function `service.compress_memory(memory, deps)` called after the answer is
+  returned (the sessions layer runs it in the background), not a graph node, so the user never waits for it.
+- 148 tests pass.
+
 ## 2026-12-18: Agent skeleton, steps 3 and 4: data tools (branch feature/agent_tools, from feature/agent_graph)
 
 - Read-only queries moved from `api/services/data.py` to `core/queries.py` so the agent and the API share them (agent may not import api).

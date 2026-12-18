@@ -31,7 +31,9 @@ def format_evidence(records: list[RunRecord], deps: Deps) -> str:
 def make_synthesize(deps: Deps):
     def synthesize(state: AgentState) -> dict:
         prompt = deps.prompts.get("synthesize")
-        system = f"{prompt.text}\n\n# Evidence\n{format_evidence(state.get('records', []), deps)}"
+        convo = "\n".join(f"{m['role']}: {m['content'][:500]}" for m in state.get("history", [])[-2 * deps.settings.memory.verbatim_turns:])
+        context = f"\n\n# Conversation so far\n{state.get('summary') or '(no summary)'}\n{convo}" if (state.get("summary") or convo) else ""
+        system = f"{prompt.text}{context}\n\n# Evidence\n{format_evidence(state.get('records', []), deps)}"
         messages = [SystemMessage(system), HumanMessage(state["question"])]
         problems = state.get("guardrail_report", {}).get("problems")
         if problems:

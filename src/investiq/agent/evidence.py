@@ -13,9 +13,20 @@ class ResultStore:
 
     def put(self, tool: str, args: dict, result: Any) -> str:
         with self._lock:
-            rid = f"t{len(self._items) + 1}"
+            rid = f"t{max((int(k[1:]) for k in self._items), default=0) + 1}"
             self._items[rid] = {"tool": tool, "args": args, "result": result}
             return rid
+
+    def dump(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            return dict(self._items)
+
+    @classmethod
+    def load(cls, items: dict[str, dict[str, Any]]) -> "ResultStore":
+        """Rebuild a store from saved results; new ids continue after the highest saved one, so ids never repeat in a thread."""
+        store = cls()
+        store._items = dict(items)
+        return store
 
     def get(self, rid: str) -> dict[str, Any] | None:
         return self._items.get(rid)

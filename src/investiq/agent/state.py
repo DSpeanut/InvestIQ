@@ -55,6 +55,7 @@ class RunRecord(BaseModel):
     ticker: str
     sub_question: str
     stage: int
+    turn: int = 0                      # which turn of the thread produced it (set when the turn is remembered)
     status: Literal["ok", "failed", "cancelled"] = "ok"
     tool_calls: list[ToolLog] = Field(default_factory=list)
     findings: list[str] = Field(default_factory=list)   # key findings and why decisions were made
