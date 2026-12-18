@@ -69,3 +69,46 @@ Commit hashes are on `feature/data_ingestion`.
 - Parser table fix: tables with `colspan` are rebuilt from their grid so stacked headers line up with their numbers;
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
+
+## 2026-12-18: investIQ: React dashboard on a FastAPI backend (branch feature/market_data)
+
+- **Name:** the product is now **investIQ** (UI, page title, API title). The Python package and repo keep the name `stockanalyst`.
+- **Backend:** `api/app.py` (FastAPI) exposes the read-only queries as JSON: `/api/tickers`, `/api/company/{t}` (cards, snapshot, quick read),
+  `.../prices`, `.../market`, `.../filings`, `.../ownership`, `.../sentiment` (placeholder), `POST /api/chat` (calls `dashboard/agent.py`).
+  Quick-read rules moved to `dashboard/insights.py`, shared with the Streamlit page.
+- **Frontend:** `frontend/` (React 19, Vite, TypeScript, Tailwind 4, ECharts). Dark theme; ticker search ("/" focuses it); metric cards with
+  sparklines; company strip with 52-week bar; relative-performance and candlestick charts; consensus, EPS surprise, ratings, price-target,
+  revisions, filings, ownership, news; chat panel. `npm run build` output is served by the API at http://localhost:8000.
+- Both servers bind to 127.0.0.1 (checked: not reachable from the LAN address). 63 tests pass (API tests use a temp database).
+- **Still open:** sentiment drift (needs earlier 10-Qs plus a scorer); banks show dashes on every metric card (their filings lack the standard
+  revenue / margin tags); the bundle is 842 kB (ECharts) and could be code-split; a refactor slip in the Streamlit page was caught only by the
+  headless test, so run `pytest` and the headless Streamlit check after touching it.
+
+## 2026-12-18: Dashboard v1 (Streamlit), branch feature/market_data
+
+- `dashboard/app.py` (page), `dashboard/data.py` (read-only queries, no Streamlit), `dashboard/format.py`, `dashboard/agent.py` (chat stub).
+  Layout: company picker and period, company strip (price, cap, forward P/E, EV/EBITDA, 52-week range, next earnings), six metric cards
+  with change vs prior year beside the sentiment-drift panel, a rule-based quick read, tabs (price and valuation, estimates and ratings,
+  filings and events, ownership and news), and the chat on the right. Streamlit, not FastAPI: no separate API or frontend.
+- **Sentiment drift is a placeholder.** It needs a previous 10-Q per company (only the latest is on file) and a scorer
+  (Loughran-McDonald word lists, run on the parsed section text). Next step: backfill one earlier 10-Q per ticker, then build the scorer.
+- The quick read is rules over the data on the page, not the agent. Its sector P/E median uses Yahoo's figures as delivered.
+- Server is bound to localhost (Streamlit listens on all interfaces by default). 58 tests pass; checked in a real browser for AAPL.
+- The 8-K summaries are short for some filings (parser output, e.g. AAPL's "On November 9, 2026, Apple Inc."): worth a look later.
+
+## 2026-12-18: Market data layer, last 30 days ingested (branch feature/market_data)
+
+- **Why:** EDGAR has no prices, valuation, consensus or ownership. We mimic a Bloomberg / FactSet feed with Yahoo Finance
+  (yfinance 1.9.0) underneath. Yahoo's terms allow personal use only, so this is a stand-in: the `MarketDataProvider`
+  interface (`market/provider.py`) is the seam where a licensed vendor would plug in.
+- **16 tables** in `storage/market_schema.sql` plus `fetch_log` and `field_map` (Bloomberg / FactSet names to our columns; the mnemonics
+  are from memory, so check them on a terminal). Every table has `source` and `fetched_at`. Snapshot tables are keyed `(ticker, as_of)`,
+  so consensus, ratings and ratios build history from the first run: Yahoo serves only today's view.
+- **Code:** `market/yahoo.py` (provider), `market/ingest.py` (CLI: `python -m stockanalyst.market.ingest [tickers] --days 30`),
+  `storage/market_store.py` (upsert, column checks). A failing endpoint is logged and skipped; 12 failures in a row abort (rate limit).
+- **First run:** 100 tickers + 13 benchmarks (SPY, QQQ, 11 sector ETFs), 0 failed calls, about 3 minutes. 2,486 price bars (22 per ticker,
+  18 Nov to 18 Dec), 800 consensus rows, 1,000 holder rows, 999 news items, 520 analyst actions, 311 insider trades, 100 of each snapshot.
+- **Checked:** snapshot price is within 0.12% of the last bar; no P/E outliers beyond TSLA at 427; 8 tickers lack EV/EBITDA (banks).
+- **Known limits:** `shares_out` is one share class only (GOOGL, BRK-B, META, NKE, UPS, V), so use `market_cap`. 60 tickers had no dividend or split
+  in 30 days and 38 no insider trades (empty, not failed). Estimates and ratios are Yahoo's view, not audited. 52 tests pass.
+
