@@ -18,6 +18,8 @@ dependencies = [
   "yfinance",
   "fastapi",
   "uvicorn",
+  "langgraph",
+  "langchain-core",
 ]
 
 [project.optional-dependencies]

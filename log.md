@@ -70,6 +70,19 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 1 (branch feature/agent_system_skeleton)
+
+- Plan: `src/investiq/agent/agent_system_plan.md`. This step builds the foundations only; no graph or model calls yet.
+- Added `agent/state.py` (Plan, Stage, SkillCall, RunRecord, AgentState with an appending reducer for parallel branches),
+  `agent/config.py` (the `agent:` block of settings.yaml; model names are blank until the owner sets them),
+  `agent/skills/loader.py` (SKILL.md parser and validator, router catalog text) with the first two skills
+  (`company_snapshot` fixed, `general_qa` react), `agent/tools/registry.py` and the `calc` tool.
+- `tests/agent/fakes.py`: scripted chat model for tests. 24 new tests, 89 in total pass.
+- Dependencies added: langgraph, langchain-core.
+- Known gap, on purpose: `sql_metrics`, `market` and `peers` tools do not exist yet, so the skills fail the registry check until step 3.
+  Decision needed there: the read-only queries live in `api/services/data.py`, but `agent` may not import `api`. Proposal: move them to `core/`.
+- SKILL.md gotcha: quote any description that contains a colon (the loader now says so in its error).
+
 ## 2026-12-18: Restructure and rename to investiq (branch refactor/structure)
 
 - **Rename:** Python package `stockanalyst` is now `investiq` (imports, pyproject, scripts, env var `INVESTIQ_DB`). The DuckDB file keeps its

@@ -18,3 +18,26 @@ chunking:                       # chunker defaults; see ingestion/chunker.py
 backfill:
   annual_quarterly_years: 3
   eightk_months: 12
+agent:                          # see src/investiq/agent/agent_system_plan.md
+  models:                       # one chat model per node, "provider:model" (e.g. "anthropic:<model id>"); the owner fills these in
+    router: ""
+    skill: ""
+    synthesize: ""
+    guardrail: ""
+    compress: ""
+  limits:
+    max_stages: 3
+    max_skills_per_stage: 3
+    max_react_steps: 6
+    max_guardrail_retries: 1
+    tool_timeout_s: 20
+    concurrency: 3
+  memory:
+    verbatim_turns: 3
+    compress_tokens: 6000
+    compress_turns: 8
+  mlflow:
+    tracking_uri: sqlite:///data/mlflow/mlflow.db
+    experiment: investiq-agent
+    tracing: true
+    prompt_alias: production
