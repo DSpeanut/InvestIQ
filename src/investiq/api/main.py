@@ -11,11 +11,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from investiq.core.config import ROOT, duckdb_path
 from investiq.agent import service as agent
+from investiq.agent.runner import AgentRunner, SessionBusy
+from investiq.agent.sessions import SessionStore
 from investiq.api.services import insights
 from investiq.core import queries as data
 
@@ -119,15 +122,89 @@ def sentiment(ticker: str, con=Depends(get_con)):
     return {"available": False, "ten_q_count": n, "reason": f"Needs two 10-Qs on file; {ticker} has {n}."}
 
 
+# ---- chat: sessions, streaming, stop ---------------------------------------------------------------------------
 class ChatIn(BaseModel):
     ticker: str
     question: str
-    history: list[dict] = []
+    thread_id: str | None = None   # omit to start a new session; the reply carries the id to send next time
+    history: list[dict] = []       # ignored: the session keeps the conversation (kept so older clients still work)
+
+
+_runner: AgentRunner | None = None
+
+
+def get_runner() -> AgentRunner:
+    """Built on first use. Raises AgentNotReady while the models are not set in config/settings.yaml."""
+    global _runner
+    if _runner is None:
+        _runner = AgentRunner(agent.get_runtime, SessionStore())
+    return _runner
+
+
+def start_run(body: ChatIn):
+    try:
+        return get_runner().start(body.ticker, body.question[:2000], body.thread_id)
+    except agent.AgentNotReady as e:
+        return {"type": "answer", "outcome": "not_ready", "thread_id": body.thread_id,
+                "answer": f"{e}\n\nSet the models under `agent.models` in `config/settings.yaml` and make sure the data tools are installed."}
+    except SessionBusy as e:
+        raise HTTPException(409, str(e))
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0]))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/chat")
 def chat(body: ChatIn):
-    return {"answer": agent.answer(body.ticker.upper(), body.question[:2000], body.history[-20:])}
+    run = start_run(body)
+    return run if isinstance(run, dict) else run.wait(timeout=300)
+
+
+@app.post("/api/chat/stream")
+def chat_stream(body: ChatIn):
+    """Server-sent events: start, plan, skill_done, writing, checking, then answer (or cancelled / error)."""
+    run = start_run(body)
+    events = iter([run]) if isinstance(run, dict) else run.events()
+    return StreamingResponse((f"data: {json.dumps(e, default=str)}\n\n" for e in events), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/chat/{run_id}/cancel")
+def chat_cancel(run_id: str):
+    return {"cancelled": get_runner().cancel(run_id)}
+
+
+@app.get("/api/sessions")
+def sessions(ticker: str | None = None):
+    return get_runner().sessions.list(ticker)
+
+
+@app.get("/api/sessions/{thread_id}")
+def session(thread_id: str):
+    memory = get_runner().sessions.get(thread_id)
+    if memory is None:
+        raise HTTPException(404, "Unknown session")
+    return {"thread_id": memory.thread_id, "ticker": memory.ticker, "title": memory.title,
+            "turns": [{"index": t.index, "question": t.question, "answer": t.answer, "status": t.status, "skills": t.skills} for t in memory.turns]}
+
+
+class RenameIn(BaseModel):
+    title: str
+
+
+@app.patch("/api/sessions/{thread_id}")
+def rename_session(thread_id: str, body: RenameIn):
+    if not get_runner().sessions.rename(thread_id, body.title):
+        raise HTTPException(404, "Unknown session")
+    return {"ok": True}
+
+
+@app.delete("/api/sessions/{thread_id}")
+def delete_session(thread_id: str):
+    if not get_runner().sessions.delete(thread_id):
+        raise HTTPException(404, "Unknown session")
+    return {"ok": True}
 
 
 FRONTEND = ROOT / "frontend" / "dist"

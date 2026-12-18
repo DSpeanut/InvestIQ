@@ -33,11 +33,17 @@ class MlflowSettings(BaseModel):
     prompt_alias: str = "production"
 
 
+class SessionSettings(BaseModel):
+    retention_days: int = 30
+    busy_wait_s: int = 30   # how long a new question waits while the previous turn is still compressing memory
+
+
 class AgentSettings(BaseModel):
     models: dict[str, str] = Field(default_factory=lambda: {n: "" for n in NODES})
     limits: Limits = Limits()
     memory: MemorySettings = MemorySettings()
     mlflow: MlflowSettings = MlflowSettings()
+    sessions: SessionSettings = SessionSettings()
 
     def model_for(self, node: str) -> str:
         """The configured 'provider:model' for a node. Raises a clear error if the owner has not set it yet."""

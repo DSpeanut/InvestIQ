@@ -70,6 +70,22 @@ Commit hashes are on `feature/data_ingestion`.
   `( 171 )` becomes `(171)`.
 - First full run: 149 filings, 201,296 facts.
 
+## 2026-12-18: Agent skeleton, step 6: sessions, streaming, stop (branch feature/agent_sessions_api, from feature/agent_memory)
+
+- `agent/sessions.py`: `SessionStore` (SQLite, `data/agent/sessions.db`, git-ignored): create, get, save, list, rename, delete, expire
+  (default 30 days, `agent.sessions.retention_days`). A session is one thread; its whole `ThreadMemory` is stored as JSON.
+- `agent/runner.py`: `AgentRunner` runs each turn in a background thread. One turn at a time per session (409 if busy); while the
+  previous turn is only compressing its memory, a new question waits for it. Progress events: start, plan, skill_done, writing,
+  checking, answer (or cancelled / error). `cancel(run_id)` stops the turn at the next graph step and saves it as cancelled.
+  Memory compression runs after the answer event, so the user never waits for it.
+- `service.run_turn` now streams the graph (`updates` + `values`), emits progress events and honours the cancel flag.
+- API: `POST /api/chat` (ticker, question, optional thread_id; returns answer, thread_id, run_id, trace_id, outcome),
+  `POST /api/chat/stream` (server-sent events), `POST /api/chat/{run_id}/cancel`, `GET /api/sessions[?ticker=]`,
+  `GET|PATCH|DELETE /api/sessions/{id}`. Not-configured agent still answers politely with outcome `not_ready`.
+- A session belongs to one company: asking about another with the same thread_id is a 400, so the page starts a new session on a ticker switch.
+- A cancelled run is not traced as a clean turn (the span records the stop as an error). Acceptable for now; revisit with step 7.
+- 157 tests pass; the timing-based tests were repeated 4 times without a failure.
+
 ## 2026-12-18: Agent skeleton, step 5: memory (branch feature/agent_memory, from feature/agent_tools)
 
 - `agent/memory.py`: `ThreadMemory` holds recent turns word for word, run records (important actions and findings only, with tool-call

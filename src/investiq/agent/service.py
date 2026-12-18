@@ -68,9 +68,36 @@ def data_as_of() -> str:
         return ""
 
 
+class TurnCancelled(Exception):
+    """The user pressed stop. The turn is saved in memory as cancelled, with whatever skills had finished."""
+
+
+def describe_update(update: dict) -> list[dict]:
+    """Graph updates -> short progress events for the chat panel."""
+    events: list[dict] = []
+    for node, out in update.items():
+        out = out or {}
+        if node == "skill_router" and out.get("plan"):
+            plan = out["plan"]
+            events.append({"type": "plan", "clarify": plan.clarify,
+                           "stages": [[{"skill": c.skill, "ticker": c.ticker, "question": c.sub_question} for c in st.skills] for st in plan.stages]})
+        elif node == "run_skill":
+            for r in out.get("records", []):
+                events.append({"type": "skill_done", "skill": r.skill, "ticker": r.ticker, "status": r.status,
+                               "tools": [t.tool for t in r.tool_calls], "error": r.error})
+        elif node == "synthesize":
+            events.append({"type": "writing"})
+        elif node == "guardrail":
+            report = out.get("guardrail_report", {})
+            events.append({"type": "checking", "outcome": report.get("outcome"), "problems": report.get("problems", [])})
+    return events
+
+
 def run_turn(deps: Deps, ticker: str, question: str, history: list[dict], thread_id: str,
-             memory: ThreadMemory | None = None, as_of: str | None = None) -> tuple[dict, str | None]:
-    """One question through the graph, traced. With `memory`, the turn sees earlier turns and runs, and is added to it afterwards."""
+             memory: ThreadMemory | None = None, as_of: str | None = None,
+             on_event=None, cancel=None) -> tuple[dict, str | None]:
+    """One question through the graph, traced. With `memory`, the turn sees earlier turns and runs, and is added to it afterwards.
+    `on_event(dict)` gets progress events; setting `cancel` (a threading.Event) stops the turn at the next step (TurnCancelled)."""
     ticker = ticker.upper()
     as_of = data_as_of() if as_of is None else as_of
     store = ResultStore.load(memory.results) if memory else ResultStore()
@@ -81,7 +108,25 @@ def run_turn(deps: Deps, ticker: str, question: str, history: list[dict], thread
         inputs.update(history=memory.history(deps.settings.memory.verbatim_turns), summary=memory.summary_text(ticker, as_of),
                       memory_records=memory.valid_records(ticker, as_of))
     graph = build_graph(turn_deps)
-    result, trace_id = tracing.traced_turn(lambda: graph.invoke(inputs), thread_id=thread_id, ticker=ticker, question=question)
+    latest: dict = {}
+
+    def run_graph() -> dict:
+        for mode, chunk in graph.stream(inputs, stream_mode=["updates", "values"]):
+            if mode == "values":
+                latest.update(chunk)
+            elif on_event:
+                for event in describe_update(chunk):
+                    on_event(event)
+            if cancel is not None and cancel.is_set():
+                raise TurnCancelled()
+        return dict(latest)
+
+    try:
+        result, trace_id = tracing.traced_turn(run_graph, thread_id=thread_id, ticker=ticker, question=question)
+    except TurnCancelled:
+        if memory:
+            memory.record_turn(question, "(cancelled)", ticker, as_of, latest.get("records", []), store, status="cancelled")
+        raise
     if memory:
         memory.record_turn(question, result.get("answer", ""), ticker, as_of, result.get("records", []), store)
     return result, trace_id

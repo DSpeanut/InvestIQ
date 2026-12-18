@@ -33,11 +33,13 @@ class Turn(BaseModel):
     ticker: str
     as_of: str = ""
     skills: list[str] = Field(default_factory=list)
+    status: str = "ok"          # ok | cancelled
 
 
 class ThreadMemory(BaseModel):
     thread_id: str
     ticker: str
+    title: str = ""
     summary: str = ""
     instructions: list[str] = Field(default_factory=list)   # standing instructions from the user
     turns: list[Turn] = Field(default_factory=list)         # recent turns, word for word
@@ -69,10 +71,13 @@ class ThreadMemory(BaseModel):
         return "\n".join(parts)
 
     # ---- after a turn ---------------------------------------------------------------------------------------------
-    def record_turn(self, question: str, answer: str, ticker: str, as_of: str, records: list[RunRecord], store: ResultStore) -> None:
+    def record_turn(self, question: str, answer: str, ticker: str, as_of: str, records: list[RunRecord], store: ResultStore,
+                    status: str = "ok") -> None:
         index = (self.turns[-1].index + 1) if self.turns else 1
         self.turns.append(Turn(index=index, question=question, answer=answer, ticker=ticker, as_of=as_of,
-                               skills=sorted({r.skill for r in records})))
+                               skills=sorted({r.skill for r in records}), status=status))
+        if not self.title:
+            self.title = question.strip()[:60]
         self.records += [r.model_copy(update={"turn": index}) for r in records]
         self.results = store.dump()
         self.ticker = ticker
